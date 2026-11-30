@@ -1,8 +1,9 @@
 from django.contrib import admin
 from django.utils.translation import gettext_lazy as _
 
-from hse_traditional.forms import HseTraditionalCorrectiveActionForm, MonthlyPerformanceReportForm, TblStateRepresentativeForm
-from hse_traditional.models import Achievement, ArrangementOfMarkets, EnvironmentalInspection, EnvironmentalRequirements, HseTraditionalAccident, HseTraditionalAccidentDamage, HseTraditionalAccidentInjury, HseTraditionalAccidentManagerComment, HseTraditionalAccidentWho, HseTraditionalAccidentWhy, HseTraditionalCorrectiveAction, HseTraditionalCorrectiveActionFinalDecision, HseTraditionalCorrectiveActionReccomendation, HseTraditionalNearMiss, HseTraditionalNearMissWho, HseTraditionalNearMissWhy, HseTraditionalReport, ImmediateAction, NotifiedUser, QuickEmergencyTeam, TblStateRepresentative, TrainingAwareness, WasteManagement, HseTraditionalInitialIncidentReport, MonthlyPerformanceReport, MonthlyPerformanceHseRequirements, MonthlyPerformanceAdminControl, MonthlyPerformanceMission, MonthlyPerformanceObstacle
+from hse_traditional.forms import HseTraditionalCorrectiveActionForm, MonthlyPerformanceReportForm, MonthlyPerformanceMarketDataForm, TblStateRepresentativeForm
+from hse_traditional.models import Achievement, ArrangementOfMarkets, EnvironmentalInspection, EnvironmentalRequirements, HseTraditionalAccident, HseTraditionalAccidentDamage, HseTraditionalAccidentInjury, HseTraditionalAccidentManagerComment, HseTraditionalAccidentWho, HseTraditionalAccidentWhy, HseTraditionalCorrectiveAction, HseTraditionalCorrectiveActionFinalDecision, HseTraditionalCorrectiveActionReccomendation, HseTraditionalNearMiss, HseTraditionalNearMissWho, HseTraditionalNearMissWhy, HseTraditionalReport, ImmediateAction, NotifiedUser, QuickEmergencyTeam, TblStateRepresentative, TrainingAwareness, WasteManagement, HseTraditionalInitialIncidentReport, MonthlyPerformanceReport, MonthlyPerformanceMarketData, MonthlyPerformanceHseRequirements, MonthlyPerformanceAdminControl, MonthlyPerformanceMission, MonthlyPerformanceObstacle
+from traditional_app.models import LkpSoag
 from workflow.admin_utils import create_main_form
 
 class LogMixin:
@@ -994,6 +995,7 @@ class NotifiedUserAdmin(admin.ModelAdmin):
 admin.site.register(NotifiedUser,NotifiedUserAdmin)
 
 
+
 class MonthlyPerformanceLogMixin:
     def save_model(self, request, obj, form, change):
         if not obj.pk:
@@ -1038,6 +1040,23 @@ class MonthlyPerformanceLogMixin:
         kwargs['form'] = MonthlyPerformanceReportForm
         return super().get_form(request, obj, **kwargs)
 
+    def get_formsets_with_inlines(self, request, obj=None):
+        user_state = None
+        if not request.user.is_superuser:
+            try:
+                user_state = request.user.hse_tra_state.state
+            except Exception:
+                pass
+
+        for inline in self.get_inline_instances(request, obj):
+            formset = inline.get_formset(request, obj)
+            if inline.model == MonthlyPerformanceMarketData:
+                if user_state:
+                    formset.form.base_fields['soag'].queryset = LkpSoag.objects.filter(state=user_state)
+                elif not request.user.is_superuser:
+                    formset.form.base_fields['soag'].queryset = LkpSoag.objects.none()
+            yield formset, inline
+
 
 
 def _perf_inline_can_edit(request, obj):
@@ -1049,6 +1068,42 @@ def _perf_inline_can_edit(request, obj):
         obj.state == MonthlyPerformanceReport.STATE_DRAFT
         and request.user.groups.filter(name='hse_tra_state_employee').exists()
     )
+
+
+class MonthlyPerformanceMarketDataInline(admin.StackedInline):
+    model = MonthlyPerformanceMarketData
+    form = MonthlyPerformanceMarketDataForm
+    extra = 1
+    min_num = 0
+    verbose_name = _("بيانات السوق (الكرتة واستبيان الاشتراطات)")
+    verbose_name_plural = _("بيانات الأسواق (الكرتة واستبيان الاشتراطات)")
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "soag":
+            user_state = None
+            try:
+                user_state = request.user.hse_tra_state.state
+            except Exception:
+                pass
+
+            if user_state:
+                kwargs["queryset"] = LkpSoag.objects.filter(state=user_state)
+            elif not request.user.is_superuser:
+                # إذا لم يكن له ولاية وليس superuser لا تظهر له أسواق
+                kwargs["queryset"] = LkpSoag.objects.none()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def has_add_permission(self, request, obj=None):
+        return _perf_inline_can_edit(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return _perf_inline_can_edit(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return _perf_inline_can_edit(request, obj)
+
+    def has_view_permission(self, request, obj=None):
+        return True
 
 
 class MonthlyPerformanceHseRequirementsInline(admin.StackedInline):
@@ -1138,13 +1193,13 @@ perf_report_main_class = {
     'model': MonthlyPerformanceReport,
     'mixins': [],
     'kwargs': {
-        'list_display': ('year', 'month', 'source_state', 'soag', 'state'),
+        'list_display': ('year', 'month', 'source_state', 'state'),
         'list_filter': ('year', 'month', 'source_state', 'state'),
         'exclude': ('state', 'source_state'),
         'save_as_continue': False,
     },
     'static_inlines': [
-        MonthlyPerformanceHseRequirementsInline,
+        MonthlyPerformanceMarketDataInline,
         MonthlyPerformanceAdminControlInline,
         MonthlyPerformanceMissionInline,
         MonthlyPerformanceObstacleInline,

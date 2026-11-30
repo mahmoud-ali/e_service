@@ -691,20 +691,16 @@ class MonthlyPerformanceReport(LoggingModel):
     year = models.IntegerField(_("السنة"))
     month = models.IntegerField(_("الشهر"), choices=MONTH_CHOICES.items())
     source_state = models.ForeignKey(LkpState, on_delete=models.PROTECT, verbose_name=_("الولاية"))
-    soag = models.ForeignKey(LkpSoag, on_delete=models.PROTECT, verbose_name=_("السوق"))
     state = models.IntegerField(_("حالة السجل"), choices=STATE_CHOICES.items(), default=STATE_DRAFT)
     main_activities = models.TextField(_("أهم الأنشطة بالقسم"), blank=True, null=True)
-    karta_relocated_ton = models.FloatField(_("كمية الكرتة المرحلة إلى الشركات خلال الشهر (طن)"), default=0)
-    karta_stacked_ton = models.FloatField(_("كمية الكرتة المكدسة حالياً خلال الشهر (طن)"), default=0)
-    karta_processed_ton = models.FloatField(_("كمية الكرتة المعالجة بالخلاطات خلال الشهر (طن)"), default=0)
 
     class Meta:
         verbose_name = _("تقرير الأداء الشهري")
         verbose_name_plural = _("تقارير الأداء الشهري")
-        unique_together = [('year', 'month', 'source_state', 'soag')]
+        unique_together = [('year', 'month', 'source_state')]
 
     def __str__(self):
-        return f"{MONTH_CHOICES[self.month]}/{self.year} - {self.soag.name}"
+        return f"{MONTH_CHOICES[self.month]}/{self.year} - {self.source_state.name}"
 
     def get_next_states(self, user):
         user_groups = list(user.groups.values_list('name', flat=True))
@@ -731,6 +727,35 @@ class MonthlyPerformanceReport(LoggingModel):
         else:
             raise Exception(f"User {user.username} cannot transition to state {state} from state {self.state}")
         return self
+
+
+class MonthlyPerformanceMarketData(models.Model):
+    report = models.ForeignKey(MonthlyPerformanceReport, on_delete=models.CASCADE, related_name="market_data")
+    soag = models.ForeignKey(LkpSoag, on_delete=models.PROTECT, verbose_name=_("السوق"))
+
+    karta_relocated_ton = models.FloatField(_("كمية الكرتة المرحلة إلى الشركات خلال الشهر (طن)"), default=0)
+    karta_stacked_ton = models.FloatField(_("كمية الكرتة المكدسة حالياً خلال الشهر (طن)"), default=0)
+    karta_processed_ton = models.FloatField(_("كمية الكرتة المعالجة بالخلاطات خلال الشهر (طن)"), default=0)
+
+    market_fencing = models.IntegerField(_("تسوير الأسواق (1-10)"), default=0)
+    karta_relocation = models.IntegerField(_("ترحيل الكرتة (1-10)"), default=0)
+    mine_safety = models.IntegerField(_("سلامة المناجم (1-10)"), default=0)
+    clinics = models.IntegerField(_("العيادات (1-10)"), default=0)
+    first_aid = models.IntegerField(_("الإسعاف (1-10)"), default=0)
+    mercury_handling = models.IntegerField(_("التعامل السليم مع الزئبق (1-10)"), default=0)
+    notes = models.TextField(_("ملاحظات"), blank=True, null=True)
+
+    class Meta:
+        verbose_name = _("بيانات السوق واشتراطات البيئة والسلامة")
+        verbose_name_plural = _("بيانات الأسواق واشتراطات البيئة والسلامة")
+        unique_together = [('report', 'soag')]
+
+    def __str__(self):
+        return f"{self.soag.name} ({self.report})"
+
+    def total_percent(self):
+        total = self.market_fencing + self.karta_relocation + self.mine_safety + self.clinics + self.first_aid + self.mercury_handling
+        return round((total / 60) * 100, 1)
 
 
 class MonthlyPerformanceHseRequirements(models.Model):

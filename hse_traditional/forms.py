@@ -53,11 +53,6 @@ class HseTraditionalCorrectiveActionForm(forms.ModelForm):
 
 
 class MonthlyPerformanceReportForm(forms.ModelForm):
-    soag = forms.ModelChoiceField(
-        queryset=LkpSoag.objects.all(),
-        label=_("السوق"),
-    )
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         user_state = None
@@ -68,7 +63,6 @@ class MonthlyPerformanceReportForm(forms.ModelForm):
             pass
 
         if user_state:
-            self.fields['soag'].queryset = LkpSoag.objects.filter(state=user_state)
             if 'source_state' in self.fields:
                 self.fields['source_state'].disabled = True
                 if not self.instance.pk:
@@ -90,17 +84,36 @@ class MonthlyPerformanceReportForm(forms.ModelForm):
                 _("لم يتم اسناد الولاية لمدخل البيانات، يرجى التواصل مع مسؤول النظام لإعداد الولاية الخاصة بك.")
             )
 
-        soag = cleaned_data.get('soag')
-        effective_state = user_state or source_state
-        if soag and effective_state and hasattr(soag, 'state') and soag.state:
-            if soag.state != effective_state:
-                raise forms.ValidationError(
-                    _("السوق المختار لا ينتمي إلى الولاية المحددة، يرجى اختيار سوق من ولايتك.")
-                )
-
         return cleaned_data
 
     class Meta:
         model = MonthlyPerformanceReport
-        fields = ['year', 'month', 'source_state', 'soag', 'main_activities',
-                  'karta_relocated_ton', 'karta_stacked_ton', 'karta_processed_ton']
+        fields = ['year', 'month', 'source_state', 'main_activities']
+
+
+class MonthlyPerformanceMarketDataForm(forms.ModelForm):
+    def clean_soag(self):
+        soag = self.cleaned_data.get('soag')
+        user_state = None
+        try:
+            if hasattr(self, 'request') and self.request and hasattr(self.request, 'user'):
+                user_state = self.request.user.hse_tra_state.state
+        except Exception:
+            pass
+
+        # إذا كان السجل مرتبط بتقرير موجود بالفعل
+        if not user_state and hasattr(self.instance, 'report') and self.instance.report_id:
+            user_state = self.instance.report.source_state
+
+        if soag and user_state and hasattr(soag, 'state') and soag.state:
+            if soag.state != user_state:
+                raise forms.ValidationError(
+                    _("السوق المختار (%(market)s) لا ينتمي إلى ولايتك (%(state)s)."),
+                    params={'market': soag.name, 'state': user_state.name}
+                )
+        return soag
+
+    class Meta:
+        from hse_traditional.models import MonthlyPerformanceMarketData
+        model = MonthlyPerformanceMarketData
+        fields = '__all__'
