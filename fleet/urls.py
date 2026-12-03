@@ -29,6 +29,7 @@ urlpatterns = [
     path('fuel/<int:statement_id>/item/<int:item_id>/delete/', fuel_views.fuel_item_delete, name='fuel_item_delete'),
     path('fuel/<int:statement_id>/import/', fuel_views.import_fuel_excel, name='import_fuel_excel'),
     path('fuel/<int:statement_id>/export/', fuel_views.export_fuel_excel, name='export_fuel_excel'),
+    path('fuel/approvals/', fuel_views.fuel_approval_list, name='fuel_approval_list'),
     path('fuel/api/hr-employees/', fuel_views.api_hr_employees, name='api_hr_employees'),
 ]
 

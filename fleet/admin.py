@@ -313,7 +313,7 @@ class FuelDistributionItemInline(admin.TabularInline):
     extra = 0
     max_num = 0
     can_delete = False
-    readonly_fields = ('is_external', 'beneficiary_name', 'card_number', 'email', 'department', 'job_title', 'petrol_liters', 'diesel_liters', 'amount', 'notes_signature')
+    readonly_fields = ('is_external', 'beneficiary_name', 'card_number', 'operation_type', 'email', 'department', 'job_title', 'petrol_liters', 'diesel_liters', 'amount', 'notes_signature')
     fields = readonly_fields
 
     def has_add_permission(self, request, obj=None):
@@ -326,12 +326,19 @@ class FuelDistributionItemInline(admin.TabularInline):
 
 @admin.register(models.FuelMonthlyStatement)
 class FuelMonthlyStatementAdmin(LogMixin):
-    list_display = ('title', 'month', 'year', 'statement_date', 'total_beneficiaries', 'total_petrol_liters', 'total_diesel_liters', 'total_amount', 'generate_btn', 'print_btn')
+    list_display = ('title', 'month', 'year', 'statement_date', 'total_beneficiaries', 'total_petrol_liters', 'total_diesel_liters', 'total_card_amount_display', 'total_mobile_tank_amount_display', 'total_coupon_amount_display', 'total_amount', 'generate_btn', 'print_btn')
     list_filter = ('year', 'month')
     search_fields = ('title', 'notes')
     inlines = [FuelDistributionItemInline]
     change_form_template = 'admin/fleet/fuelmonthlystatement/change_form.html'
-    readonly_fields = ('petrol_price_per_gallon_display', 'diesel_price_per_gallon_display')
+    readonly_fields = (
+        'petrol_price_per_gallon_display',
+        'diesel_price_per_gallon_display',
+        'total_card_amount_display',
+        'total_mobile_tank_amount_display',
+        'total_coupon_amount_display',
+        'total_amount_display',
+    )
     fieldsets = (
         (None, {
             'fields': ('title', ('month', 'year'), 'statement_date')
@@ -343,10 +350,40 @@ class FuelMonthlyStatementAdmin(LogMixin):
             ),
             'description': 'أدخل سعر اللتر وسيتم حساب سعر الجالون'
         }),
+        ('إجماليات الكشف حسب نوع الحالة', {
+            'fields': (
+                ('total_card_amount_display', 'total_mobile_tank_amount_display', 'total_coupon_amount_display'),
+                'total_amount_display',
+            ),
+        }),
         ('ملاحظات', {
             'fields': ('notes',)
         }),
     )
+
+    @admin.display(description='جملة البطاقات')
+    def total_card_amount_display(self, obj):
+        if not obj or not obj.pk:
+            return "0.00"
+        return f"{obj.total_card_amount:,.2f}"
+
+    @admin.display(description='جملة موبايل تنك')
+    def total_mobile_tank_amount_display(self, obj):
+        if not obj or not obj.pk:
+            return "0.00"
+        return f"{obj.total_mobile_tank_amount:,.2f}"
+
+    @admin.display(description='جملة الكوبون')
+    def total_coupon_amount_display(self, obj):
+        if not obj or not obj.pk:
+            return "0.00"
+        return f"{obj.total_coupon_amount:,.2f}"
+
+    @admin.display(description='إجمالي الكشف (جنيه)')
+    def total_amount_display(self, obj):
+        if not obj or not obj.pk:
+            return "0.00 جنيه"
+        return f"{obj.total_amount:,.2f} جنيه"
 
     @admin.display(description='سعر جالون البنزين (جنيه)')
     def petrol_price_per_gallon_display(self, obj):
@@ -409,6 +446,7 @@ class FuelMonthlyStatementAdmin(LogMixin):
                 defaults={
                     'employee': setting.employee,
                     'is_external': setting.is_external,
+                    'operation_type': setting.operation_type or 'card',
                     'card_number': setting.card_number,
                     'email': setting.email,
                     'department': setting.department,
@@ -518,7 +556,8 @@ def export_beneficiaries_as_csv(queryset, filename="fuel_beneficiaries.csv"):
         'حصة البنزين (جالون)',
         'حصة الجازولين (جالون)',
         'مفعل للحصول على الوقود',
-        'مستفيد خارجي'
+        'مستفيد خارجي',
+        'نوع العملية',
     ])
 
     for obj in queryset:
@@ -534,6 +573,7 @@ def export_beneficiaries_as_csv(queryset, filename="fuel_beneficiaries.csv"):
             obj.default_diesel_liters or 0,
             'نعم' if obj.is_active_for_fuel else 'لا',
             'نعم' if obj.is_external else 'لا',
+            obj.get_operation_type_display(),
         ])
 
     return response
@@ -555,6 +595,7 @@ def export_statement_items_as_csv(statement):
         'اسم المستفيد',
         'كود الموظف (HR)',
         'رقم بطاقة الوقود',
+        'نوع العملية',
         'الوظيفة',
         'الإدارة',
         'حصة البنزين (جالون)',
@@ -571,6 +612,7 @@ def export_statement_items_as_csv(statement):
             item.beneficiary_name or '',
             emp_code,
             item.card_number or '',
+            item.get_operation_type_display(),
             item.job_title or '',
             item.department or '',
             item.petrol_liters or 0,
@@ -637,8 +679,8 @@ def parse_beneficiaries_file(file_obj):
 
 @admin.register(models.FuelDistributionItem)
 class FuelDistributionItemAdmin(LogMixin):
-    list_display = ('beneficiary_name', 'card_number', 'is_external', 'statement', 'department', 'job_title', 'petrol_liters', 'diesel_liters', 'amount')
-    list_filter = ('is_external', 'statement__year', 'statement__month')
+    list_display = ('beneficiary_name', 'card_number', 'operation_type', 'is_external', 'statement', 'department', 'job_title', 'petrol_liters', 'diesel_liters', 'amount')
+    list_filter = ('operation_type', 'is_external', 'statement__year', 'statement__month')
     search_fields = ('beneficiary_name', 'card_number', 'email', 'department', 'job_title')
     autocomplete_fields = ('employee',)
 
@@ -695,11 +737,11 @@ EmployeeBasicAdmin.has_change_permission = _fleet_has_change_permission
 @admin.register(models.FuelBeneficiarySetting)
 
 class FuelBeneficiarySettingAdmin(LogMixin):
-    list_display = ('beneficiary_name', 'card_number', 'is_active_for_fuel', 'is_external', 'default_petrol_liters', 'default_diesel_liters')
-    fields = ('employee', 'is_external', 'beneficiary_name', 'card_number', 'default_petrol_liters', 'default_diesel_liters', 'is_active_for_fuel')
-    list_filter = ('is_active_for_fuel', 'is_external')
+    list_display = ('beneficiary_name', 'card_number', 'operation_type', 'is_active_for_fuel', 'is_external', 'default_petrol_liters', 'default_diesel_liters')
+    fields = ('employee', 'is_external', 'beneficiary_name', 'card_number', 'operation_type', 'default_petrol_liters', 'default_diesel_liters', 'is_active_for_fuel')
+    list_filter = ('is_active_for_fuel', 'is_external', 'operation_type')
     search_fields = ('beneficiary_name', 'card_number', 'email', 'department', 'job_title')
-    list_editable = ('is_active_for_fuel', 'default_petrol_liters', 'default_diesel_liters')
+    list_editable = ('operation_type', 'is_active_for_fuel', 'default_petrol_liters', 'default_diesel_liters')
     autocomplete_fields = ('employee',)
     change_list_template = 'admin/fleet/fuelbeneficiarysetting/change_list.html'
     actions = ['export_selected_beneficiaries_action']
@@ -793,6 +835,16 @@ class FuelBeneficiarySettingAdmin(LogMixin):
                     if val in ['0', 'false', 'لا', 'no', '0.0']:
                         is_active = False
 
+                op_type = 'card'
+                if len(row) > 10 and row[10].strip():
+                    op_raw = row[10].strip().lower()
+                    if op_raw in ['mobile_tank', 'موبايل تنك', 'تنك']:
+                        op_type = 'mobile_tank'
+                    elif op_raw in ['coupon', 'كوبون']:
+                        op_type = 'coupon'
+                    elif op_raw in ['card', 'بطاقات', 'بطاقة']:
+                        op_type = 'card'
+
                 if not beneficiary_name and not emp_code_val:
                     continue
 
@@ -818,6 +870,7 @@ class FuelBeneficiarySettingAdmin(LogMixin):
 
                 setting.employee = employee_obj
                 setting.is_external = (employee_obj is None)
+                setting.operation_type = op_type
                 setting.card_number = card_number
                 setting.email = email
                 setting.department = department
@@ -856,6 +909,261 @@ class FuelBeneficiarySettingAdmin(LogMixin):
             if not obj.department or 'employee' in form.changed_data:
                 obj.department = obj.employee.hikal_wazifi.name if obj.employee.hikal_wazifi else ''
         super().save_model(request, obj, form, change)
+
+
+# ─── تصديقات الوقود (Fuel Approvals) ───────────────────────────────────────────
+from django import forms
+from django.http import JsonResponse
+from django.utils import timezone
+import json
+
+
+class FuelApprovalForm(forms.ModelForm):
+    class Meta:
+        model = models.FuelApproval
+        fields = '__all__'
+        widgets = {
+            'fuel_type': forms.RadioSelect(attrs={'class': 'fuel-radio-inline'}),
+            'amount': forms.NumberInput(attrs={'step': '0.01', 'class': 'fuel-amount-input'}),
+            'statement_approved_amount': forms.NumberInput(attrs={'readonly': 'readonly', 'step': '0.01'}),
+            'description': forms.Textarea(attrs={'rows': 3, 'placeholder': 'أدخل البيان وتفاصيل التصديق...'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound and not self.instance.pk:
+            today = timezone.localdate()
+            self.initial.setdefault('date', today)
+            stmt = models.FuelMonthlyStatement.objects.filter(
+                year=today.year, month=today.month
+            ).order_by('-id').first()
+            if not stmt:
+                stmt = models.FuelMonthlyStatement.objects.order_by('-year', '-month', '-id').first()
+            if stmt:
+                self.initial.setdefault('statement', stmt.pk)
+                op_type = self.initial.get('operation_type', 'card')
+                temp = models.FuelApproval(statement=stmt, operation_type=op_type)
+                self.initial['statement_approved_amount'] = temp.compute_statement_approved_amount(
+                    statement=stmt, operation_type=op_type
+                )
+
+
+def export_approvals_as_csv(queryset, filename="fuel_approvals.csv"):
+    import csv, codecs
+    from django.http import HttpResponse
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response.write(codecs.BOM_UTF8)
+    writer = csv.writer(response)
+
+    writer.writerow([
+        'اسم المستفيد',
+        'رقم البطاقة',
+        'نوع الوقود',
+        'نوع الحالة',
+        'المبلغ المطلوب (جنيه)',
+        'التاريخ',
+        'كشف الوقود',
+        'المبلغ المصدق من الكشف (جنيه)',
+        'البيان',
+    ])
+
+    for obj in queryset.select_related('beneficiary', 'statement'):
+        writer.writerow([
+            obj.beneficiary.beneficiary_name if obj.beneficiary else '',
+            obj.beneficiary.card_number if obj.beneficiary and obj.beneficiary.card_number else '',
+            obj.get_fuel_type_display(),
+            obj.get_operation_type_display(),
+            obj.amount or 0,
+            obj.date.strftime('%Y-%m-%d') if obj.date else '',
+            str(obj.statement) if obj.statement else '',
+            obj.statement_approved_amount or 0,
+            obj.description or '',
+        ])
+
+    return response
+
+
+@admin.register(models.FuelApproval)
+class FuelApprovalAdmin(LogMixin):
+    form = FuelApprovalForm
+    change_form_template = 'admin/fleet/fuelapproval/change_form.html'
+    change_list_template = 'admin/fleet/fuelapproval/change_list.html'
+
+    list_display = (
+        'beneficiary',
+        'fuel_type_badge',
+        'operation_type_badge',
+        'amount_display',
+        'date',
+        'statement',
+        'statement_approved_amount_display',
+    )
+    list_filter = ('operation_type', 'fuel_type', 'date', 'statement')
+    search_fields = (
+        'beneficiary__beneficiary_name',
+        'beneficiary__card_number',
+        'statement__title',
+        'description',
+    )
+    date_hierarchy = 'date'
+    autocomplete_fields = ('beneficiary',)
+    actions = ['export_selected_approvals_action']
+
+    fieldsets = (
+        (None, {
+            'fields': ('beneficiary',),
+        }),
+        ('بيانات الطلب', {
+            'fields': (('fuel_type', 'amount', 'date'),),
+        }),
+        ('معلومات الكشف والحالة', {
+            'fields': (('operation_type', 'statement', 'statement_approved_amount'),),
+        }),
+        ('البيان', {
+            'fields': ('description',),
+        }),
+    )
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        formfield = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name in ('statement', 'beneficiary') and formfield and hasattr(formfield, 'widget'):
+            w = formfield.widget
+            for attr in ('can_add_related', 'can_change_related', 'can_delete_related', 'can_view_related'):
+                if hasattr(w, attr):
+                    setattr(w, attr, False)
+        return formfield
+
+    @admin.display(description='نوع الوقود', ordering='fuel_type')
+    def fuel_type_badge(self, obj):
+        if obj.fuel_type == 'petrol':
+            return format_html('<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:6px;font-weight:bold;">{}</span>', obj.get_fuel_type_display())
+        return format_html('<span style="background:#e0e7ff;color:#3730a3;padding:2px 8px;border-radius:6px;font-weight:bold;">{}</span>', obj.get_fuel_type_display())
+
+    @admin.display(description='نوع الحالة', ordering='operation_type')
+    def operation_type_badge(self, obj):
+        colors = {
+            'card': ('#dbeafe', '#1e40af'),
+            'mobile_tank': ('#cffafe', '#155e75'),
+            'coupon': ('#fef3c7', '#92400e'),
+        }
+        bg, fg = colors.get(obj.operation_type, ('#f3f4f6', '#374151'))
+        return format_html(
+            '<span style="background:{};color:{};padding:2px 10px;border-radius:6px;font-weight:bold;">{}</span>',
+            bg, fg, obj.get_operation_type_display()
+        )
+
+    @admin.display(description='المبلغ المطلوب', ordering='amount')
+    def amount_display(self, obj):
+        formatted = f"{obj.amount or 0:,.2f}"
+        if obj.statement_approved_amount and obj.amount > obj.statement_approved_amount:
+            return format_html('<strong style="color:#dc2626;">{} جنيه</strong>', formatted)
+        return format_html('<strong style="color:#1d4ed8;">{} جنيه</strong>', formatted)
+
+    @admin.display(description='المبلغ المصدق من الكشف', ordering='statement_approved_amount')
+    def statement_approved_amount_display(self, obj):
+        return format_html('<span style="color:#059669;font-weight:bold;">{} جنيه</span>', f"{obj.statement_approved_amount or 0:,.2f}")
+
+    @admin.action(description='تصدير تصديقات الوقود المختارة إلى CSV/إكسل')
+    def export_selected_approvals_action(self, request, queryset):
+        return export_approvals_as_csv(queryset, "selected_fuel_approvals.csv")
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom_urls = [
+            path('api-context/', self.admin_site.admin_view(self.api_approval_context_view), name='fleet_fuelapproval_api_context'),
+            path('export-csv/', self.admin_site.admin_view(self.export_all_approvals_csv_view), name='fleet_fuelapproval_export_csv'),
+        ]
+        return custom_urls + urls
+
+    def export_all_approvals_csv_view(self, request):
+        try:
+            cl = self.get_changelist_instance(request)
+            queryset = cl.get_queryset(request)
+        except Exception:
+            queryset = self.get_queryset(request)
+        return export_approvals_as_csv(queryset, "all_fuel_approvals.csv")
+
+    def _serialize_statements(self):
+        statements = models.FuelMonthlyStatement.objects.order_by('-year', '-month', '-id')[:6]
+        data = []
+        for st in statements:
+            data.append({
+                'id': st.id,
+                'title': st.title,
+                'month': st.month,
+                'month_name': st.month_name,
+                'year': st.year,
+                'total_card_amount': float(st.total_card_amount or 0),
+                'total_mobile_tank_amount': float(st.total_mobile_tank_amount or 0),
+                'total_coupon_amount': float(st.total_coupon_amount or 0),
+                'total_amount': float(st.total_amount or 0),
+            })
+        return data
+
+    def api_approval_context_view(self, request):
+        beneficiary_id = request.GET.get('beneficiary_id')
+        date_str = request.GET.get('date')
+
+        res = {
+            'statements': self._serialize_statements(),
+            'beneficiary_operation_type': None,
+            'matched_statement_id': None,
+        }
+
+        if beneficiary_id and str(beneficiary_id).isdigit():
+            ben = models.FuelBeneficiarySetting.objects.filter(pk=int(beneficiary_id)).first()
+            if ben:
+                res['beneficiary_operation_type'] = ben.operation_type
+
+        if date_str:
+            try:
+                from datetime import datetime
+                parsed_date = datetime.strptime(date_str.strip(), '%Y-%m-%d').date()
+                stmt = models.FuelMonthlyStatement.objects.filter(
+                    year=parsed_date.year,
+                    month=parsed_date.month,
+                ).order_by('-id').first()
+                if not stmt:
+                    stmt = models.FuelMonthlyStatement.objects.order_by('-year', '-month', '-id').first()
+                if stmt:
+                    res['matched_statement_id'] = stmt.id
+            except ValueError:
+                pass
+
+        return JsonResponse(res)
+
+    def _inject_approval_context(self, extra_context=None):
+        from django.urls import reverse
+        extra_context = extra_context or {}
+        extra_context['approval_statements_json'] = json.dumps(self._serialize_statements(), ensure_ascii=False)
+        extra_context['approval_api_url'] = reverse('admin:fleet_fuelapproval_api_context')
+        extra_context['op_labels_json'] = json.dumps(
+            {k: str(v) for k, v in models.FUEL_OPERATION_TYPE_CHOICES},
+            ensure_ascii=False
+        )
+        return extra_context
+
+    def add_view(self, request, form_url='', extra_context=None):
+        extra_context = self._inject_approval_context(extra_context)
+        return super().add_view(request, form_url, extra_context=extra_context)
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        extra_context = self._inject_approval_context(extra_context)
+        return super().change_view(request, object_id, form_url, extra_context=extra_context)
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        try:
+            cl = self.get_changelist_instance(request)
+            qs = cl.get_queryset(request)
+            totals = qs.aggregate(total_amount=Sum('amount'))
+            extra_context['total_approvals_count'] = qs.count()
+            extra_context['total_approvals_amount'] = totals['total_amount'] or 0
+        except Exception:
+            pass
+        return super().changelist_view(request, extra_context=extra_context)
 
 
 

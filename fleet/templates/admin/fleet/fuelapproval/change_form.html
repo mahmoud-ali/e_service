@@ -1,0 +1,496 @@
+{% extends "admin/change_form.html" %}
+{% load i18n humanize %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+    .fuel-stat-boxes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+    .fuel-stat-card {
+        flex: 1 1 240px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 14px 18px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .fuel-stat-card.approved {
+        border-right: 5px solid #198754;
+    }
+    .fuel-stat-card.requested {
+        border-right: 5px solid #0d6efd;
+    }
+    .fuel-stat-card.exceeded {
+        border-right: 5px solid #dc3545;
+        background: #fff5f5;
+    }
+    .fuel-stat-label {
+        font-size: 13px;
+        color: #64748b;
+        font-weight: 600;
+        margin-bottom: 4px;
+    }
+    .fuel-stat-value {
+        font-size: 22px;
+        font-weight: 800;
+        color: #1e293b;
+        direction: ltr;
+        display: inline-block;
+    }
+    .fuel-stat-unit {
+        font-size: 13px;
+        font-weight: 600;
+        color: #64748b;
+        margin-right: 4px;
+    }
+
+    /* Horizontal radio buttons for fuel_type */
+    .field-fuel_type ul#id_fuel_type,
+    .field-fuel_type div#id_fuel_type {
+        display: flex;
+        flex-direction: row;
+        gap: 20px;
+        list-style: none;
+        padding: 0;
+        margin: 6px 0 0 0;
+        align-items: center;
+    }
+    .field-fuel_type #id_fuel_type > div,
+    .field-fuel_type #id_fuel_type li {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .field-fuel_type #id_fuel_type label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 6px 14px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #f8fafc;
+        margin: 0;
+    }
+
+    #id_statement_approved_amount {
+        background-color: #f0fdf4 !important;
+        color: #166534 !important;
+        font-weight: 800 !important;
+        border-color: #86efac !important;
+    }
+    #id_amount {
+        font-weight: 800;
+        font-size: 15px;
+        color: #1d4ed8;
+    }
+
+    /* Monthly statements panel (matching Odoo monthly_statements_note) */
+    .fuel-approval-panel {
+        margin-top: 22px;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+    }
+    .fuel-approval-panel-header {
+        background: linear-gradient(135deg, #1B365D 0%, #2b4c7e 100%);
+        color: #ffffff;
+        padding: 12px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+    }
+    .fuel-approval-panel-title {
+        font-size: 15px;
+        font-weight: 700;
+    }
+    .fuel-approval-panel-title .op-highlight {
+        color: #fbbf24;
+    }
+    .fuel-approval-panel-badge {
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 6px 14px;
+        border-radius: 8px;
+        font-weight: 800;
+        font-size: 14px;
+    }
+    .fuel-approval-panel-body {
+        padding: 16px;
+        background: #f8fafc;
+    }
+    .fuel-alert {
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-bottom: 14px;
+        font-size: 14px;
+        line-height: 1.6;
+        border: 1px solid transparent;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    }
+    .fuel-alert-success {
+        background-color: #d1e7dd;
+        border-color: #badbcc;
+        color: #0f5132;
+    }
+    .fuel-alert-danger {
+        background-color: #f8d7da;
+        border-color: #f5c2c7;
+        color: #842029;
+    }
+    .fuel-alert-info {
+        background-color: #cff4fc;
+        border-color: #b6effb;
+        color: #055160;
+    }
+    .fuel-alert-warning {
+        background-color: #fff3cd;
+        border-color: #ffecb5;
+        color: #664d03;
+    }
+    .fuel-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-weight: 700;
+        font-size: 13px;
+    }
+    .fuel-badge-primary { background: #0d6efd; color: #fff; }
+    .fuel-badge-info { background: #0dcaf0; color: #000; }
+    .fuel-badge-warning { background: #ffc107; color: #000; }
+    .fuel-badge-success { background: #198754; color: #fff; }
+    .fuel-badge-danger { background: #dc3545; color: #fff; }
+    .fuel-badge-dark { background: #212529; color: #fff; }
+
+    .fuel-statements-table-wrap {
+        overflow-x: auto;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+    }
+    .fuel-statements-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: center;
+        font-size: 13.5px;
+        margin: 0;
+    }
+    .fuel-statements-table thead th {
+        padding: 10px 12px;
+        color: #ffffff;
+        background-color: #1B365D;
+        font-weight: 700;
+        border: 1px solid #334155;
+        text-align: center;
+    }
+    .fuel-statements-table thead th.col-card { background-color: #0d6efd; }
+    .fuel-statements-table thead th.col-tank { background-color: #0dcaf0; color: #000000; }
+    .fuel-statements-table thead th.col-coupon { background-color: #ffc107; color: #000000; }
+    .fuel-statements-table thead th.col-total { background-color: #198754; }
+    .fuel-statements-table tbody td {
+        padding: 10px 12px;
+        border: 1px solid #e2e8f0;
+        vertical-align: middle;
+        text-align: center;
+    }
+    .fuel-statements-table tbody tr:nth-child(even) {
+        background-color: #f8fafc;
+    }
+    .fuel-statements-table tbody tr:hover {
+        background-color: #f1f5f9;
+    }
+    .fuel-statements-table tbody tr.selected-row {
+        background-color: #eef6ff !important;
+        font-weight: 700;
+        border-right: 4px solid #0d6efd;
+    }
+</style>
+{% endblock %}
+
+{% block field_sets %}
+    <div class="fuel-stat-boxes">
+        <div class="fuel-stat-card approved">
+            <div>
+                <div class="fuel-stat-label">المصدق من الكشف</div>
+                <div>
+                    <span class="fuel-stat-value" id="stat-approved-amount">0.00</span>
+                    <span class="fuel-stat-unit">جنيه</span>
+                </div>
+            </div>
+        </div>
+        <div class="fuel-stat-card requested" id="stat-requested-card">
+            <div>
+                <div class="fuel-stat-label">المبلغ المطلوب</div>
+                <div>
+                    <span class="fuel-stat-value" id="stat-requested-amount">0.00</span>
+                    <span class="fuel-stat-unit">جنيه</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{ block.super }}
+
+    <div class="fuel-approval-panel" id="fuel-approval-panel">
+        <div class="fuel-approval-panel-header">
+            <span class="fuel-approval-panel-title">
+                ملخص كشوفات الشهور الحالية (نوع الحالة: <span class="op-highlight" id="panel-op-label">-</span>)
+            </span>
+            <span class="fuel-approval-panel-badge">
+                المصدق للكشف الحالي: <span id="panel-approved-badge">0.00</span> جنيه
+            </span>
+        </div>
+        <div class="fuel-approval-panel-body">
+            <div class="fuel-alert fuel-alert-info" id="panel-status-alert">
+                يرجى تحديد كشف الوقود والمبلغ وملاحظة الحدود المعتمدة أدناه.
+            </div>
+            <div class="fuel-statements-table-wrap" id="panel-statements-container"></div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block admin_change_form_document_ready %}
+{{ block.super }}
+<script>
+(function() {
+    var statementsData = {{ approval_statements_json|default:"[]"|safe }};
+    var opLabels = {{ op_labels_json|default:"{}"|safe }};
+    var apiUrl = "{{ approval_api_url|escapejs }}";
+    var userManuallyChangedStatement = {% if original %}true{% else %}false{% endif %};
+
+    function formatMoney(num) {
+        var val = parseFloat(num || 0);
+        if (isNaN(val)) val = 0;
+        return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function getEl(id) {
+        return document.getElementById(id);
+    }
+
+    function findStatementById(stmtId) {
+        if (!stmtId) return null;
+        var idNum = parseInt(stmtId, 10);
+        for (var i = 0; i < statementsData.length; i++) {
+            if (statementsData[i].id === idNum) return statementsData[i];
+        }
+        return null;
+    }
+
+    function getApprovedAmountFor(stmt, opType) {
+        if (!stmt) return 0;
+        if (opType === 'card') return parseFloat(stmt.total_card_amount || 0);
+        if (opType === 'mobile_tank') return parseFloat(stmt.total_mobile_tank_amount || 0);
+        if (opType === 'coupon') return parseFloat(stmt.total_coupon_amount || 0);
+        return 0;
+    }
+
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.appendChild(document.createTextNode(text || ''));
+        return div.innerHTML;
+    }
+
+    function renderApprovalUI() {
+        var stmtSelect = getEl('id_statement');
+        var opSelect = getEl('id_operation_type');
+        var amountInput = getEl('id_amount');
+        var approvedInput = getEl('id_statement_approved_amount');
+
+        var stmtId = stmtSelect ? stmtSelect.value : '';
+        var opType = opSelect ? opSelect.value : 'card';
+        var amountVal = parseFloat(amountInput ? amountInput.value : 0) || 0;
+
+        var stmt = findStatementById(stmtId);
+        var approvedVal = stmt ? getApprovedAmountFor(stmt, opType) : (parseFloat(approvedInput ? approvedInput.value : 0) || 0);
+
+        if (approvedInput && stmt) {
+            approvedInput.value = approvedVal.toFixed(2);
+        } else if (approvedInput && !stmtId) {
+            approvedVal = 0;
+            approvedInput.value = '0.00';
+        }
+
+        // Top stat boxes
+        var statApproved = getEl('stat-approved-amount');
+        var statRequested = getEl('stat-requested-amount');
+        var statRequestedCard = getEl('stat-requested-card');
+        if (statApproved) statApproved.textContent = formatMoney(approvedVal);
+        if (statRequested) statRequested.textContent = formatMoney(amountVal);
+        if (statRequestedCard) {
+            if (approvedVal > 0 && amountVal > approvedVal) {
+                statRequestedCard.classList.add('exceeded');
+            } else {
+                statRequestedCard.classList.remove('exceeded');
+            }
+        }
+
+        // Panel header
+        var opLabel = opLabels[opType] || opType;
+        var panelOpLabel = getEl('panel-op-label');
+        var panelApprovedBadge = getEl('panel-approved-badge');
+        if (panelOpLabel) panelOpLabel.textContent = opLabel;
+        if (panelApprovedBadge) panelApprovedBadge.textContent = formatMoney(approvedVal);
+
+        // Alert banner
+        var alertBox = getEl('panel-status-alert');
+        if (alertBox) {
+            if (!statementsData.length) {
+                alertBox.className = 'fuel-alert fuel-alert-warning';
+                alertBox.innerHTML = '<strong>تنبيه:</strong> لا توجد كشوفات وقود مسجلة في النظام حتى الآن.';
+            } else if (approvedVal > 0) {
+                if (amountVal > approvedVal) {
+                    alertBox.className = 'fuel-alert fuel-alert-danger';
+                    alertBox.innerHTML =
+                        '<strong>تنبيه هام:</strong> المبلغ المطلوب ' +
+                        '<span class="fuel-badge fuel-badge-danger">' + formatMoney(amountVal) + ' جنيه</span> ' +
+                        'يتجاوز المبلغ المصدق المتاح للحالة <strong>(' + escapeHtml(opLabel) + ')</strong> بالكشف المحدد ' +
+                        '<span class="fuel-badge fuel-badge-dark">' + formatMoney(approvedVal) + ' جنيه</span>!';
+                } else {
+                    alertBox.className = 'fuel-alert fuel-alert-success';
+                    alertBox.innerHTML =
+                        '<strong>حالة التصديق:</strong> المبلغ المطلوب ' +
+                        '<span class="fuel-badge fuel-badge-success">' + formatMoney(amountVal) + ' جنيه</span> ' +
+                        'ضمن حدود المبلغ المصدق المتاح للحالة <strong>(' + escapeHtml(opLabel) + ')</strong> بالكشف المحدد ' +
+                        '<span class="fuel-badge fuel-badge-primary">' + formatMoney(approvedVal) + ' جنيه</span>.';
+                }
+            } else {
+                alertBox.className = 'fuel-alert fuel-alert-info';
+                alertBox.innerHTML = 'يرجى تحديد كشف الوقود والمبلغ وملاحظة الحدود المعتمدة أدناه.';
+            }
+        }
+
+        // Statements table
+        var container = getEl('panel-statements-container');
+        if (container) {
+            if (!statementsData.length) {
+                container.innerHTML = '<div style="padding:16px;text-align:center;color:#64748b;">لا توجد كشوفات وقود لعرضها.</div>';
+                return;
+            }
+            var selectedIdNum = parseInt(stmtId || 0, 10);
+            var html = '<table class="fuel-statements-table">' +
+                '<thead><tr>' +
+                '<th>الشهر / السنة</th>' +
+                '<th>عنوان الكشف</th>' +
+                '<th class="col-card">جملة البطاقات</th>' +
+                '<th class="col-tank">جملة موبايل تنك</th>' +
+                '<th class="col-coupon">جملة الكوبون</th>' +
+                '<th class="col-total">إجمالي الكشف (جنيه)</th>' +
+                '</tr></thead><tbody>';
+
+            for (var i = 0; i < statementsData.length; i++) {
+                var st = statementsData[i];
+                var isSelected = (st.id === selectedIdNum);
+                var rowClass = isSelected ? 'selected-row' : '';
+                var titleHtml = escapeHtml(st.title) + (isSelected ? ' <span class="fuel-badge fuel-badge-primary">الكشف المحدد</span>' : '');
+
+                var cardHtml = (opType === 'card')
+                    ? '<span class="fuel-badge fuel-badge-primary">' + formatMoney(st.total_card_amount) + '</span>'
+                    : formatMoney(st.total_card_amount);
+                var tankHtml = (opType === 'mobile_tank')
+                    ? '<span class="fuel-badge fuel-badge-info">' + formatMoney(st.total_mobile_tank_amount) + '</span>'
+                    : formatMoney(st.total_mobile_tank_amount);
+                var couponHtml = (opType === 'coupon')
+                    ? '<span class="fuel-badge fuel-badge-warning">' + formatMoney(st.total_coupon_amount) + '</span>'
+                    : formatMoney(st.total_coupon_amount);
+
+                html += '<tr class="' + rowClass + '">' +
+                    '<td><strong>' + escapeHtml(st.month_name) + ' ' + escapeHtml(String(st.year)) + '</strong></td>' +
+                    '<td>' + titleHtml + '</td>' +
+                    '<td>' + cardHtml + '</td>' +
+                    '<td>' + tankHtml + '</td>' +
+                    '<td>' + couponHtml + '</td>' +
+                    '<td style="font-weight:800;color:#198754;">' + formatMoney(st.total_amount) + '</td>' +
+                    '</tr>';
+            }
+
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+    }
+
+    function fetchContext(params, callback) {
+        var qs = new URLSearchParams(params).toString();
+        fetch(apiUrl + '?' + qs, { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.statements) {
+                    statementsData = data.statements;
+                }
+                callback(data);
+                renderApprovalUI();
+            })
+            .catch(function() {
+                renderApprovalUI();
+            });
+    }
+
+    function onBeneficiaryChange() {
+        var benEl = getEl('id_beneficiary');
+        if (!benEl || !benEl.value) return;
+        fetchContext({ beneficiary_id: benEl.value }, function(data) {
+            var opSelect = getEl('id_operation_type');
+            if (opSelect && data.beneficiary_operation_type) {
+                opSelect.value = data.beneficiary_operation_type;
+            }
+        });
+    }
+
+    function onDateChange() {
+        var dateEl = getEl('id_date');
+        if (!dateEl || !dateEl.value) return;
+        if (userManuallyChangedStatement) {
+            renderApprovalUI();
+            return;
+        }
+        fetchContext({ date: dateEl.value }, function(data) {
+            var stmtSelect = getEl('id_statement');
+            if (stmtSelect && data.matched_statement_id) {
+                stmtSelect.value = String(data.matched_statement_id);
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        var opSelect = getEl('id_operation_type');
+        var stmtSelect = getEl('id_statement');
+        var amountInput = getEl('id_amount');
+        var dateInput = getEl('id_date');
+        var benSelect = getEl('id_beneficiary');
+
+        if (opSelect) opSelect.addEventListener('change', renderApprovalUI);
+        if (stmtSelect) {
+            stmtSelect.addEventListener('change', function() {
+                userManuallyChangedStatement = true;
+                renderApprovalUI();
+            });
+        }
+        if (amountInput) {
+            amountInput.addEventListener('input', renderApprovalUI);
+            amountInput.addEventListener('change', renderApprovalUI);
+        }
+        if (dateInput) dateInput.addEventListener('change', onDateChange);
+        if (benSelect) {
+            benSelect.addEventListener('change', onBeneficiaryChange);
+            if (window.django && django.jQuery) {
+                django.jQuery(benSelect).on('change select2:select', onBeneficiaryChange);
+            }
+        }
+
+        renderApprovalUI();
+    });
+})();
+</script>
+{% endblock %}

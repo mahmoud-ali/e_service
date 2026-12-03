@@ -110,3 +110,9 @@ def fuel_beneficiary_setting_toggle(request, setting_id):
     setting.is_active_for_fuel = not setting.is_active_for_fuel
     setting.save()
     return redirect('/managers/fleet/fuelbeneficiarysetting/')
+
+
+@login_required
+def fuel_approval_list(request):
+    """عرض قائمة تصديقات الوقود"""
+    return redirect('/managers/fleet/fuelapproval/')

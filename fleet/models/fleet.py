@@ -507,8 +507,22 @@ class VehicleMaintenancePart(models.Model):
         verbose_name_plural = _("اسبيرات المركبات")
 
 
+FUEL_OPERATION_TYPE_CHOICES = [
+    ('card', _('بطاقات')),
+    ('mobile_tank', _('موبايل تنك')),
+    ('coupon', _('كوبون')),
+]
+
+
 class FuelMonthlyStatement(LoggingModel):
-    title = models.CharField(_("عنوان الكشف"), max_length=200, help_text=_(""))
+    MONTH_NAMES = {
+        1: 'يناير', 2: 'فبراير', 3: 'مارس',
+        4: 'أبريل', 5: 'مايو', 6: 'يونيو',
+        7: 'يوليو', 8: 'أغسطس', 9: 'سبتمبر',
+        10: 'أكتوبر', 11: 'نوفمبر', 12: 'ديسمبر',
+    }
+
+    title = models.CharField(_("عنوان الكشف"), max_length=200, help_text="")
     month = models.IntegerField(_("الشهر"), default=8)
     year = models.IntegerField(_("السنة"), default=2026)
     statement_date = models.DateField(_("تاريخ الكشف"), default=timezone.now)
@@ -532,7 +546,11 @@ class FuelMonthlyStatement(LoggingModel):
         ordering = ['-year', '-month', '-created_at']
 
     def __str__(self) -> str:
-        return f"{self.title} ({self.month}/{self.year})"
+        return f"{self.title} ({self.month_name} {self.year})"
+
+    @property
+    def month_name(self):
+        return self.MONTH_NAMES.get(self.month, str(self.month))
 
     @property
     def petrol_price_per_gallon(self):
@@ -571,7 +589,19 @@ class FuelMonthlyStatement(LoggingModel):
 
     @property
     def total_amount(self):
-        return self.items.aggregate(total=models.Sum('amount'))['total'] or 0
+        return self.items.aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+
+    @property
+    def total_card_amount(self):
+        return self.items.filter(operation_type='card').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+
+    @property
+    def total_mobile_tank_amount(self):
+        return self.items.filter(operation_type='mobile_tank').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+
+    @property
+    def total_coupon_amount(self):
+        return self.items.filter(operation_type='coupon').aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
 
 
 
@@ -580,6 +610,12 @@ class FuelDistributionItem(LoggingModel):
     statement = models.ForeignKey(FuelMonthlyStatement, on_delete=models.CASCADE, related_name='items', verbose_name=_("كشف الوقود"))
     employee = models.ForeignKey('hr.EmployeeBasic', on_delete=models.SET_NULL, null=True, blank=True, related_name='fuel_distributions', verbose_name=_("الموظف بالموارد البشرية"))
     is_external = models.BooleanField(_("مستفيد غير مدرج / خارجي"), default=False)
+    operation_type = models.CharField(
+        _("نوع العملية"),
+        max_length=20,
+        choices=FUEL_OPERATION_TYPE_CHOICES,
+        default='card',
+    )
     
     beneficiary_name = models.CharField(_("اسم المستفيد"), max_length=150)
     card_number = models.CharField(_("رقم بطاقة الوقود"), max_length=50, blank=True, null=True)
@@ -621,6 +657,12 @@ class FuelDistributionItem(LoggingModel):
 class FuelBeneficiarySetting(LoggingModel):
     employee = models.ForeignKey('hr.EmployeeBasic', on_delete=models.SET_NULL, null=True, blank=True, related_name='fuel_settings', verbose_name=_("الموظف بالموارد البشرية"))
     is_external = models.BooleanField(_("مستفيد غير مدرج / خارجي"), default=False)
+    operation_type = models.CharField(
+        _("نوع العملية"),
+        max_length=20,
+        choices=FUEL_OPERATION_TYPE_CHOICES,
+        default='card',
+    )
 
     beneficiary_name = models.CharField(_("اسم المستفيد"), max_length=150)
     card_number = models.CharField(_("رقم بطاقة الوقود"), max_length=50, blank=True, null=True)
@@ -653,4 +695,121 @@ class FuelBeneficiarySetting(LoggingModel):
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
-        return f"{self.beneficiary_name} ({'مفعل' if self.is_active_for_fuel else 'غير مفعل'})"
+        card = f" ({self.card_number})" if self.card_number else ""
+        return f"{self.beneficiary_name}{card} ({'مفعل' if self.is_active_for_fuel else 'غير مفعل'})"
+
+
+class FuelApproval(LoggingModel):
+    FUEL_TYPE_PETROL = 'petrol'
+    FUEL_TYPE_DIESEL = 'diesel'
+    FUEL_TYPE_CHOICES = [
+        (FUEL_TYPE_PETROL, _('بنزين')),
+        (FUEL_TYPE_DIESEL, _('جازولين')),
+    ]
+
+    beneficiary = models.ForeignKey(
+        FuelBeneficiarySetting,
+        on_delete=models.PROTECT,
+        related_name='fuel_approvals',
+        verbose_name=_("اسم المستفيد"),
+    )
+    fuel_type = models.CharField(
+        _("نوع الوقود"),
+        max_length=20,
+        choices=FUEL_TYPE_CHOICES,
+        default=FUEL_TYPE_PETROL,
+    )
+    amount = models.DecimalField(
+        _("المبلغ"),
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+    )
+    description = models.TextField(_("البيان"), blank=True, null=True)
+    date = models.DateField(_("التاريخ"), default=timezone.localdate)
+    operation_type = models.CharField(
+        _("نوع الحالة"),
+        max_length=20,
+        choices=FUEL_OPERATION_TYPE_CHOICES,
+        default='card',
+    )
+    statement = models.ForeignKey(
+        FuelMonthlyStatement,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approvals',
+        verbose_name=_("كشف الوقود"),
+    )
+    statement_approved_amount = models.DecimalField(
+        _("المبلغ المصدق من الكشف"),
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+    )
+
+    class Meta:
+        verbose_name = _("تصديق الوقود")
+        verbose_name_plural = _("تصديقات الوقود")
+        ordering = ['-date', '-id']
+
+    def __str__(self) -> str:
+        ben_name = self.beneficiary.beneficiary_name if self.beneficiary_id else "-"
+        return f"{ben_name} - {self.amount:,.2f} ({self.date})"
+
+    def resolve_statement(self):
+        """تحديد كشف الوقود تلقائياً بناءً على الشهر والسنة، أو أحدث كشف متاح"""
+        if self.statement_id:
+            return self.statement
+        if self.date:
+            stmt = FuelMonthlyStatement.objects.filter(
+                year=self.date.year,
+                month=self.date.month,
+            ).order_by('-id').first()
+            if stmt:
+                return stmt
+        return FuelMonthlyStatement.objects.order_by('-year', '-month', '-id').first()
+
+    def compute_statement_approved_amount(self, statement=None, operation_type=None):
+        """حساب المبلغ المصدق من الكشف المحدد حسب نوع الحالة"""
+        stmt = statement if statement is not None else self.resolve_statement()
+        op_type = operation_type or self.operation_type
+        if not stmt:
+            return Decimal('0.00')
+        if op_type == 'card':
+            return Decimal(str(stmt.total_card_amount or 0)).quantize(Decimal('0.01'))
+        if op_type == 'mobile_tank':
+            return Decimal(str(stmt.total_mobile_tank_amount or 0)).quantize(Decimal('0.01'))
+        if op_type == 'coupon':
+            return Decimal(str(stmt.total_coupon_amount or 0)).quantize(Decimal('0.01'))
+        return Decimal('0.00')
+
+    def clean(self):
+        super().clean()
+        if not self.statement_id:
+            self.statement = self.resolve_statement()
+        approved = self.compute_statement_approved_amount(
+            statement=self.statement,
+            operation_type=self.operation_type,
+        )
+        self.statement_approved_amount = approved
+
+        if self.amount is not None:
+            amount_dec = Decimal(str(self.amount))
+            if amount_dec < 0:
+                raise ValidationError({'amount': _("المبلغ لا يمكن أن يكون سالباً.")})
+            if approved > 0 and amount_dec > approved:
+                raise ValidationError({
+                    'amount': _(
+                        f"المبلغ المطلوب ({amount_dec:,.2f}) يتجاوز المبلغ المصدق من الكشف ({approved:,.2f})!"
+                    )
+                })
+
+    def save(self, *args, **kwargs):
+        if not self.statement_id:
+            self.statement = self.resolve_statement()
+        self.statement_approved_amount = self.compute_statement_approved_amount(
+            statement=self.statement,
+            operation_type=self.operation_type,
+        )
+        super().save(*args, **kwargs)
