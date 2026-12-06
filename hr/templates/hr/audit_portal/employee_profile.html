@@ -1,0 +1,109 @@
+{% extends "hr/audit_portal/base.html" %}
+{% load humanize %}
+
+{% block title %}{{ profile.name }} - بورتال الموارد البشرية{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{% url 'hr:audit_portal_home' %}" class="btn btn-ghost bg-white border border-slate-200 shadow-sm">
+            <i class="fas fa-arrow-right ml-2"></i>
+            العودة إلى قائمة الموظفين
+        </a>
+    </div>
+
+
+    <div class="card bg-white shadow-lg border border-slate-200 rounded-2xl overflow-hidden">
+        <div class="bg-gradient-to-l from-slate-800 to-slate-900 text-white p-6 lg:p-8">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-5">
+                <div
+                    class="w-20 h-20 rounded-2xl bg-emerald-500/20 border-2 border-emerald-400/50 flex items-center justify-center text-emerald-300 shrink-0">
+                    <i class="fas fa-user-tie text-4xl"></i>
+                </div>
+                <div class="flex-1">
+                    <span class="badge bg-emerald-500 text-white border-none font-mono font-bold px-3 py-2.5">
+                        كود: {{ profile.code }}
+                    </span>
+                    <h1 class="text-2xl lg:text-3xl font-extrabold mt-2">{{ profile.name }}</h1>
+                    <p class="text-slate-300 text-sm mt-1">
+                        <i class="fas fa-building-user ml-1 text-emerald-300"></i>
+                        {{ profile.general_department }}
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-body p-6 lg:p-8 space-y-6">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fas fa-id-card text-primary"></i>
+                    بيانات الموظف
+                </h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
+                        <i class="fas fa-user text-slate-400"></i>
+                        اسم الموظف
+                    </div>
+                    <div class="text-lg font-bold text-slate-900">{{ profile.name }}</div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
+                        <i class="fas fa-hashtag text-slate-400"></i>
+                        الكود
+                    </div>
+                    <div class="text-lg font-bold font-mono text-slate-900">{{ profile.code }}</div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
+                        <i class="fas fa-sitemap text-slate-400"></i>
+                        الإدارة العامة
+                    </div>
+                    <div class="text-lg font-bold text-slate-900">{{ profile.general_department }}</div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
+                        <i class="fas fa-diagram-project text-slate-400"></i>
+                        الإدارة الفرعية
+                    </div>
+                    <div class="text-lg font-bold text-slate-900">{{ profile.sub_department }}</div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 md:col-span-2">
+                    <div class="text-xs font-semibold text-slate-500 mb-1 flex items-center gap-1.5">
+                        <i class="fas fa-layer-group text-slate-400"></i>
+                        الدرجة
+                    </div>
+                    <div class="text-lg font-bold text-slate-900">{{ profile.grade }}</div>
+                </div>
+            </div>
+
+            <div
+                class="p-6 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <div class="text-sm font-semibold text-emerald-800 flex items-center gap-2">
+                        <i class="fas fa-money-bill-wave text-emerald-600"></i>
+                        المرتب الإجمالي
+                    </div>
+                    <div class="text-xs text-emerald-700 mt-1">
+                        المرجع: {{ profile.salary_source }}
+                    </div>
+                </div>
+                <div class="text-3xl font-extrabold text-emerald-900">
+                    {% if profile.total_salary is not None %}
+                    {{ profile.total_salary|floatformat:"2g" }}
+                    <span class="text-base font-semibold text-emerald-700">ج.س</span>
+                    {% else %}
+                    <span class="text-lg text-slate-500 font-normal">غير متوفر</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

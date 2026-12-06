@@ -2,6 +2,7 @@ from django.urls import path
 
 from django.conf import settings
 
+from .portal_views import AuditEmployeeProfileView, AuditPortalHomeView
 from .views import Badalat, CheckPayroll, FargKhosomat,Khosomat, KhosomatPlusMokaf2, M2moria, MajlisEl2daraMokaf2View, Mobashara, Modir3amBadalatView, Modir3amKhosomatView, Modir3amMokaf2View, Mokaf2,FargBadalat, Mokaf2MajlisWzara, Ta3agodMosimiMokaf2, Ta3agodMosimiMoratab, Tasoia, Wi7datMosa3idaMokaf2tFarigMoratab,Wi7datMosa3idaMokaf2t
 
 app_name = "hr"
@@ -30,5 +31,8 @@ urlpatterns = [
     path('payroll/modir_3am_khosomat', Modir3amKhosomatView.as_view(), name='payroll_modir_3am_khosomat'),
     path('payroll/modir_3am_mokaf2', Modir3amMokaf2View.as_view(), name='payroll_modir_3am_mokaf2'),
     path('payroll/tasoia', Tasoia.as_view(), name='payroll_tasoia'),
+
+    path('portal/', AuditPortalHomeView.as_view(), name='audit_portal_home'),
+    path('portal/employee/<int:pk>/', AuditEmployeeProfileView.as_view(), name='audit_employee_profile'),
 
 ]

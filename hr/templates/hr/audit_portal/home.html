@@ -1,0 +1,278 @@
+{% extends "hr/audit_portal/base.html" %}
+{% load humanize %}
+
+{% block title %}بورتال الموارد البشرية{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="bg-gradient-to-l from-slate-800 to-slate-900 text-white rounded-2xl p-6 shadow-lg">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <h1 class="text-2xl lg:text-3xl font-extrabold">نظام الموارد البشرية </h1>
+                <p class="text-slate-300 text-sm mt-1">
+                    جميع بيانات الموظفين
+                </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-center">
+                <div class="bg-white/10 backdrop-blur rounded-xl px-5 py-3 border border-white/10">
+                    <div class="text-2xl font-extrabold text-white">{{ total_employees|intcomma }}</div>
+                    <div class="text-xs text-slate-300 mt-0.5">الموظفين</div>
+                </div>
+                <div class="bg-white/10 backdrop-blur rounded-xl px-5 py-3 border border-white/10">
+                    <div class="text-2xl font-extrabold text-sky-300">{{ departments_count|intcomma }}</div>
+                    <div class="text-xs text-slate-300 mt-0.5">الإدارات</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="inline-profile-panel"
+        class="card bg-white shadow-lg border border-emerald-200 rounded-2xl overflow-hidden {% if not selected_profile %}hidden{% endif %}">
+        <div
+            class="bg-gradient-to-l from-emerald-800 to-slate-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center text-emerald-300">
+                    <i class="fas fa-user-tie text-2xl"></i>
+                </div>
+                <div>
+                    <div class="text-xs text-emerald-200 font-semibold">بيانات الموظف</div>
+                    <h2 id="profile-header-name" class="text-xl font-extrabold">
+                        {% if selected_profile %}{{ selected_profile.name }}{% endif %}
+                    </h2>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="closeInlineProfile()"
+                    class="btn btn-sm btn-ghost text-white hover:bg-white/15" title="إغلاق">
+                    <i class="fas fa-xmark text-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="card-body p-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">اسم الموظف</div>
+                    <div id="profile-name" class="text-base font-bold text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.name }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">الكود</div>
+                    <div id="profile-code" class="text-base font-bold font-mono text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.code }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">الإدارة العامة</div>
+                    <div id="profile-general-department" class="text-base font-bold text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.general_department }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">الإدارة الفرعية</div>
+                    <div id="profile-sub-department" class="text-base font-bold text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.sub_department }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">الدرجة</div>
+                    <div id="profile-grade" class="text-base font-bold text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.grade }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300">
+                    <div class="text-xs font-semibold text-emerald-800 mb-1">المرتب الإجمالي</div>
+                    <div id="profile-salary" class="text-lg font-extrabold text-emerald-900">
+                        {% if selected_profile %}
+                        {% if selected_profile.total_salary is not None %}
+                        {{ selected_profile.total_salary|floatformat:"2g" }} ج.س
+                        {% else %}
+                        غير متوفر
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                    <div id="profile-salary-source" class="text-[11px] text-emerald-700 mt-0.5">
+                        {% if selected_profile %}{{ selected_profile.salary_source }}{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="card bg-white shadow-sm border border-slate-200 rounded-2xl">
+        <div class="card-body p-5">
+            <form method="get" action="{% url 'hr:audit_portal_home' %}"
+                class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div class="form-control lg:col-span-2">
+                    <label class="label py-1">
+                        <span class="label-text font-semibold text-slate-700">بحث بالاسم أو الكود أو الإدارة</span>
+                    </label>
+                    <div class="relative">
+                        <input id="live-search-input" type="text" name="q" value="{{ query }}"
+                            placeholder="أدخل اسم الموظف أو الكود..."
+                            class="input input-bordered w-full pr-10 bg-slate-50 focus:bg-white" />
+                        <i
+                            class="fas fa-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    </div>
+                </div>
+
+                <div class="form-control">
+                    <label class="label py-1">
+                        <span class="label-text font-semibold text-slate-700">الإدارة العامة</span>
+                    </label>
+                    <select name="edara" class="select select-bordered w-full bg-slate-50">
+                        <option value="">كل الإدارات</option>
+                        {% for dept in department_options %}
+                        <option value="{{ dept.id }}" {% if dept.selected %}selected{% endif %}>{{ dept.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-control">
+                    <label class="label py-1">
+                        <span class="label-text font-semibold text-slate-700">الدرجة</span>
+                    </label>
+                    <select name="draja" class="select select-bordered w-full bg-slate-50">
+                        <option value="">كل الدرجات</option>
+                        {% for item in draja_options %}
+                        <option value="{{ item.code }}" {% if item.selected %}selected{% endif %}>{{ item.label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-1 text-white">
+                        <i class="fas fa-filter ml-1"></i>
+                        تصفية
+                    </button>
+                    {% if query or selected_edara or selected_draja or selected_status %}
+                    <a href="{% url 'hr:audit_portal_home' %}" class="btn btn-ghost border border-slate-200"
+                        title="إعادة تعيين">
+                        <i class="fas fa-rotate-right"></i>
+                    </a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="text-sm text-slate-600">
+            إجمالي الموظفين: <span id="visible-count" class="font-bold text-slate-900">{{ filtered_count|intcomma
+                }}</span> موظف
+        </div>
+    </div>
+
+
+    <div class="card bg-white shadow-sm border border-slate-200 rounded-2xl overflow-hidden">
+        {% if rows %}
+        <div class="overflow-x-auto">
+            <table id="employees-table" class="table table-zebra w-full">
+                <thead class="bg-slate-100 text-slate-700 text-sm">
+                    <tr>
+                        <th class="font-bold">#</th>
+                        <th class="font-bold">الكود</th>
+                        <th class="font-bold">اسم الموظف</th>
+                        <th class="font-bold">الإدارة العامة</th>
+                        <th class="font-bold">الإدارة الفرعية</th>
+                        <th class="font-bold">الدرجة</th>
+                        <th class="font-bold">المرتب الإجمالي</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr class="employee-row hover:bg-emerald-50/60 cursor-pointer transition-colors"
+                        data-search="{{ row.code }} {{ row.name }} {{ row.general_department }} {{ row.sub_department }} {{ row.grade }}"
+                        data-name="{{ row.name }}" data-code="{{ row.code }}"
+                        data-general-department="{{ row.general_department }}"
+                        data-sub-department="{{ row.sub_department }}" data-grade="{{ row.grade }}"
+                        data-salary="{% if row.total_salary is not None %}{{ row.total_salary|floatformat:'2g' }} ج.س{% else %}غير متوفر{% endif %}"
+                        data-salary-source="{{ row.salary_source }}" onclick="openInlineProfile(this)">
+                        <td class="text-slate-400 text-xs">{{ forloop.counter }}</td>
+                        <td>
+                            <span class="badge badge-outline font-mono font-bold text-slate-700">
+                                {{ row.code }}
+                            </span>
+                        </td>
+                        <td class="font-bold text-slate-900">{{ row.name }}</td>
+                        <td class="text-slate-700">{{ row.general_department }}</td>
+                        <td class="text-slate-600">{{ row.sub_department }}</td>
+                        <td>
+                            <span class="badge badge-ghost font-semibold">{{ row.grade }}</span>
+                        </td>
+                        <td class="font-bold text-emerald-700">
+                            {% if row.total_salary is not None %}
+                            {{ row.total_salary|floatformat:"2g" }} <span
+                                class="text-xs font-normal text-slate-500">ج.س</span>
+                            {% else %}
+                            <span class="text-slate-400 font-normal">غير متوفر</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="p-12 text-center text-slate-500">
+            <i class="fas fa-user-slash text-4xl text-slate-300 mb-3"></i>
+            <p class="font-semibold text-slate-700">لا توجد بيانات موظفين مطابقة لخيارات البحث.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function openInlineProfile(row) {
+        if (!row) return;
+        const panel = document.getElementById('inline-profile-panel');
+        document.getElementById('profile-header-name').textContent = row.dataset.name || '';
+        document.getElementById('profile-name').textContent = row.dataset.name || '';
+        document.getElementById('profile-code').textContent = row.dataset.code || '';
+        document.getElementById('profile-general-department').textContent = row.dataset.generalDepartment || '';
+        document.getElementById('profile-sub-department').textContent = row.dataset.subDepartment || '';
+        document.getElementById('profile-grade').textContent = row.dataset.grade || '';
+        document.getElementById('profile-salary').textContent = row.dataset.salary || '';
+        document.getElementById('profile-salary-source').textContent = row.dataset.salarySource || '';
+
+        panel.classList.remove('hidden');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closeInlineProfile() {
+        document.getElementById('inline-profile-panel').classList.add('hidden');
+    }
+
+    (function () {
+        const input = document.getElementById('live-search-input');
+        const rows = document.querySelectorAll('#employees-table tbody tr.employee-row');
+        const countEl = document.getElementById('visible-count');
+        if (!input || !rows.length) return;
+
+        input.addEventListener('input', function () {
+            const term = input.value.trim().toLowerCase();
+            let visible = 0;
+            rows.forEach(function (row) {
+                const text = (row.dataset.search || '').toLowerCase();
+                const match = !term || text.includes(term);
+                row.style.display = match ? '' : 'none';
+                if (match) visible += 1;
+            });
+            if (countEl) {
+                countEl.textContent = visible.toLocaleString();
+            }
+        });
+    })();
+</script>
+{% endblock %}

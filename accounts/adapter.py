@@ -1,4 +1,5 @@
 from allauth.account.adapter import DefaultAccountAdapter
+from django.urls import reverse
 
 class NoNewUsersAccountAdapter(DefaultAccountAdapter):
     """ 
@@ -15,3 +16,11 @@ class NoNewUsersAccountAdapter(DefaultAccountAdapter):
         regular flow by raising an ImmediateHttpResponse
         """
         return False
+
+    def get_login_redirect_url(self, request):
+        if (
+            request.user.is_authenticated
+            and request.user.groups.filter(name='hr_audit').exists()
+        ):
+            return reverse('hr:audit_portal_home')
+        return super().get_login_redirect_url(request)

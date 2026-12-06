@@ -24,7 +24,7 @@ from django.conf import settings
 
 # from django.shortcuts import redirect
 
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.contrib.auth.decorators import login_required
 
 # def redirect_to_home(request):
@@ -32,6 +32,8 @@ from django.contrib.auth.decorators import login_required
 
 @login_required
 def dashboard(request):
+    if request.user.groups.filter(name='hr_audit').exists():
+        return redirect('hr:audit_portal_home')
     return render(request, 'acceptance/dashboard.html')
 
 urlpatterns = [
