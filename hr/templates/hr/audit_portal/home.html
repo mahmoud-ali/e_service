@@ -131,7 +131,9 @@
                     <select name="edara" class="select select-bordered w-full bg-slate-50">
                         <option value="">كل الإدارات</option>
                         {% for dept in department_options %}
-                        <option value="{{ dept.id }}" {% if dept.selected %}selected{% endif %}>{{ dept.name }}</option>
+                        <option value="{{ dept.id }}" {% if dept.selected %}selected{% endif %}>
+                            {{ dept.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
@@ -143,7 +145,8 @@
                     <select name="draja" class="select select-bordered w-full bg-slate-50">
                         <option value="">كل الدرجات</option>
                         {% for item in draja_options %}
-                        <option value="{{ item.code }}" {% if item.selected %}selected{% endif %}>{{ item.label }}
+                        <option value="{{ item.code }}" {% if item.selected %}selected{% endif %}>
+                            {{ item.label }}
                         </option>
                         {% endfor %}
                     </select>
@@ -167,8 +170,11 @@
 
     <div class="flex flex-wrap items-center justify-between gap-2 px-1">
         <div class="text-sm text-slate-600">
-            إجمالي الموظفين: <span id="visible-count" class="font-bold text-slate-900">{{ filtered_count|intcomma
-                }}</span> موظف
+            إجمالي الموظفين:
+            <span id="visible-count" class="font-bold text-slate-900">
+                {{ filtered_count|intcomma }}
+            </span>
+            موظف
         </div>
     </div>
 
