@@ -98,9 +98,6 @@
                         {% endif %}
                         {% endif %}
                     </div>
-                    <div id="profile-salary-source" class="text-[11px] text-emerald-700 mt-0.5">
-                        {% if selected_profile %}{{ selected_profile.salary_source }}{% endif %}
-                    </div>
                 </div>
             </div>
         </div>
@@ -202,7 +199,7 @@
                         data-general-department="{{ row.general_department }}"
                         data-sub-department="{{ row.sub_department }}" data-grade="{{ row.grade }}"
                         data-salary="{% if row.total_salary is not None %}{{ row.total_salary|floatformat:'2g' }} ج.س{% else %}غير متوفر{% endif %}"
-                        data-salary-source="{{ row.salary_source }}" onclick="openInlineProfile(this)">
+                        onclick="openInlineProfile(this)">
                         <td class="text-slate-400 text-xs">{{ forloop.counter }}</td>
                         <td>
                             <span class="badge badge-outline font-mono font-bold text-slate-700">
@@ -250,7 +247,6 @@
         document.getElementById('profile-sub-department').textContent = row.dataset.subDepartment || '';
         document.getElementById('profile-grade').textContent = row.dataset.grade || '';
         document.getElementById('profile-salary').textContent = row.dataset.salary || '';
-        document.getElementById('profile-salary-source').textContent = row.dataset.salarySource || '';
 
         panel.classList.remove('hidden');
         panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
