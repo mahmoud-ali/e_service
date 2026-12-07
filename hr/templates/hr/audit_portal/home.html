@@ -8,7 +8,7 @@
     <div class="bg-gradient-to-l from-slate-800 to-slate-900 text-white rounded-2xl p-6 shadow-lg">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div>
-                <h1 class="text-2xl lg:text-3xl font-extrabold">نظام الموارد البشرية </h1>
+                <h1 class="text-2xl lg:text-3xl font-extrabold">نظام الموارد البشرية</h1>
                 <p class="text-slate-300 text-sm mt-1">
                     جميع بيانات الموظفين
                 </p>
@@ -16,11 +16,15 @@
 
             <div class="grid grid-cols-2 gap-3 text-center">
                 <div class="bg-white/10 backdrop-blur rounded-xl px-5 py-3 border border-white/10">
-                    <div class="text-2xl font-extrabold text-white">{{ total_employees|intcomma }}</div>
+                    <div class="text-2xl font-extrabold text-white">
+                        {{ total_employees|intcomma }}
+                    </div>
                     <div class="text-xs text-slate-300 mt-0.5">الموظفين</div>
                 </div>
                 <div class="bg-white/10 backdrop-blur rounded-xl px-5 py-3 border border-white/10">
-                    <div class="text-2xl font-extrabold text-sky-300">{{ departments_count|intcomma }}</div>
+                    <div class="text-2xl font-extrabold text-sky-300">
+                        {{ departments_count|intcomma }}
+                    </div>
                     <div class="text-xs text-slate-300 mt-0.5">الإدارات</div>
                 </div>
             </div>
@@ -50,8 +54,8 @@
             </div>
         </div>
 
-        <div class="card-body p-6">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="card-body p-6 space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-xs font-semibold text-slate-500 mb-1">اسم الموظف</div>
                     <div id="profile-name" class="text-base font-bold text-slate-900">
@@ -69,14 +73,18 @@
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-xs font-semibold text-slate-500 mb-1">الإدارة العامة</div>
                     <div id="profile-general-department" class="text-base font-bold text-slate-900">
-                        {% if selected_profile %}{{ selected_profile.general_department }}{% endif %}
+                        {% if selected_profile %}
+                        {{ selected_profile.general_department }}
+                        {% endif %}
                     </div>
                 </div>
 
                 <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-xs font-semibold text-slate-500 mb-1">الإدارة الفرعية</div>
                     <div id="profile-sub-department" class="text-base font-bold text-slate-900">
-                        {% if selected_profile %}{{ selected_profile.sub_department }}{% endif %}
+                        {% if selected_profile %}
+                        {{ selected_profile.sub_department }}
+                        {% endif %}
                     </div>
                 </div>
 
@@ -87,9 +95,16 @@
                     </div>
                 </div>
 
-                <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="text-xs font-semibold text-slate-500 mb-1">العلاوة</div>
+                    <div id="profile-alawa" class="text-base font-bold text-slate-900">
+                        {% if selected_profile %}{{ selected_profile.alawa }}{% endif %}
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 sm:col-span-2">
                     <div class="text-xs font-semibold text-emerald-800 mb-1">المرتب الإجمالي</div>
-                    <div id="profile-salary" class="text-lg font-extrabold text-emerald-900">
+                    <div id="profile-salary" class="text-xl font-extrabold text-emerald-900">
                         {% if selected_profile %}
                         {% if selected_profile.total_salary is not None %}
                         {{ selected_profile.total_salary|floatformat:"2g" }} ج.س
@@ -100,9 +115,34 @@
                     </div>
                 </div>
             </div>
+
+            <div id="profile-breakdown-section"
+                class="border-t border-slate-200 pt-5 {% if not selected_profile or not selected_profile.salary_breakdown %}hidden{% endif %}">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-list-check text-emerald-600"></i>
+                        تفاصيل إجمالي المرتب والعلاوات
+                    </h3>
+                </div>
+                <div id="profile-breakdown-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    {% if selected_profile %}
+                    {% for item in selected_profile.salary_breakdown %}
+                    <div
+                        class="p-3 rounded-xl border {% if item.is_subtotal %}bg-sky-50 border-sky-200{% else %}bg-slate-50 border-slate-200{% endif %}">
+                        <div class="text-xs font-semibold text-slate-500 mb-1">
+                            {{ item.label }}
+                        </div>
+                        <div class="text-sm font-bold text-slate-900">
+                            {{ item.formatted }}
+                            <span class="text-[11px] font-normal text-slate-500">ج.س</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </div>
-
 
     <div class="card bg-white shadow-sm border border-slate-200 rounded-2xl">
         <div class="card-body p-5">
@@ -175,7 +215,6 @@
         </div>
     </div>
 
-
     <div class="card bg-white shadow-sm border border-slate-200 rounded-2xl overflow-hidden">
         {% if rows %}
         <div class="overflow-x-auto">
@@ -198,7 +237,9 @@
                         data-name="{{ row.name }}" data-code="{{ row.code }}"
                         data-general-department="{{ row.general_department }}"
                         data-sub-department="{{ row.sub_department }}" data-grade="{{ row.grade }}"
+                        data-alawa="{{ row.alawa }}"
                         data-salary="{% if row.total_salary is not None %}{{ row.total_salary|floatformat:'2g' }} ج.س{% else %}غير متوفر{% endif %}"
+                        data-breakdown="{{ row.salary_breakdown_json }}"
                         onclick="openInlineProfile(this)">
                         <td class="text-slate-400 text-xs">{{ forloop.counter }}</td>
                         <td>
@@ -214,8 +255,8 @@
                         </td>
                         <td class="font-bold text-emerald-700">
                             {% if row.total_salary is not None %}
-                            {{ row.total_salary|floatformat:"2g" }} <span
-                                class="text-xs font-normal text-slate-500">ج.س</span>
+                            {{ row.total_salary|floatformat:"2g" }}
+                            <span class="text-xs font-normal text-slate-500">ج.س</span>
                             {% else %}
                             <span class="text-slate-400 font-normal">غير متوفر</span>
                             {% endif %}
@@ -237,6 +278,43 @@
 
 {% block extra_js %}
 <script>
+    function renderSalaryBreakdown(items) {
+        const section = document.getElementById('profile-breakdown-section');
+        const grid = document.getElementById('profile-breakdown-grid');
+        grid.textContent = '';
+
+        if (!Array.isArray(items) || !items.length) {
+            section.classList.add('hidden');
+            return;
+        }
+
+        items.forEach(function (item) {
+            const card = document.createElement('div');
+            card.className = item.is_subtotal
+                ? 'p-3 rounded-xl border bg-sky-50 border-sky-200'
+                : 'p-3 rounded-xl border bg-slate-50 border-slate-200';
+
+            const labelEl = document.createElement('div');
+            labelEl.className = 'text-xs font-semibold text-slate-500 mb-1';
+            labelEl.textContent = item.label || '';
+
+            const valueEl = document.createElement('div');
+            valueEl.className = 'text-sm font-bold text-slate-900';
+            valueEl.textContent = (item.formatted || '0.00') + ' ';
+
+            const currencyEl = document.createElement('span');
+            currencyEl.className = 'text-[11px] font-normal text-slate-500';
+            currencyEl.textContent = 'ج.س';
+            valueEl.appendChild(currencyEl);
+
+            card.appendChild(labelEl);
+            card.appendChild(valueEl);
+            grid.appendChild(card);
+        });
+
+        section.classList.remove('hidden');
+    }
+
     function openInlineProfile(row) {
         if (!row) return;
         const panel = document.getElementById('inline-profile-panel');
@@ -246,7 +324,18 @@
         document.getElementById('profile-general-department').textContent = row.dataset.generalDepartment || '';
         document.getElementById('profile-sub-department').textContent = row.dataset.subDepartment || '';
         document.getElementById('profile-grade').textContent = row.dataset.grade || '';
+        document.getElementById('profile-alawa').textContent = row.dataset.alawa || '';
         document.getElementById('profile-salary').textContent = row.dataset.salary || '';
+
+        let breakdown = [];
+        try {
+            if (row.dataset.breakdown) {
+                breakdown = JSON.parse(row.dataset.breakdown);
+            }
+        } catch (e) {
+            breakdown = [];
+        }
+        renderSalaryBreakdown(breakdown);
 
         panel.classList.remove('hidden');
         panel.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
@@ -22,7 +24,6 @@ HR_AUDIT_GROUP = "hr_audit"
 
 
 class HrAuditPermissionMixin(UserPassesTestMixin):
-
     def test_func(self):
         return (
             self.request.user.is_authenticated
@@ -35,7 +36,6 @@ class HrAuditPermissionMixin(UserPassesTestMixin):
         return render(
             self.request,
             "hr/audit_portal/forbidden.html",
-            {"required_group": HR_AUDIT_GROUP},
             status=403,
         )
 
@@ -54,19 +54,88 @@ def get_employee_sub_department_display(employee: EmployeeBasic) -> str:
     return "-"
 
 
-def _compute_live_total_salary(
+def _format_breakdown_items(items):
+    return [
+        {
+            "label": label,
+            "amount": round(float(amount), 2),
+            "formatted": f"{float(amount):,.2f}",
+            "is_subtotal": is_subtotal,
+        }
+        for label, amount, is_subtotal in items
+    ]
+
+
+def _build_badalat_breakdown(badal: Badalat_3lawat):
+    items = [
+        ("ابتدائي", badal.abtdai, False),
+        ("غلاء معيشة", badal.galaa_m3isha, False),
+        ("الأساسي", badal.asasi, True),
+        ("طبيعة عمل", badal.tabi3at_3mal, False),
+        ("تمثيل", badal.tamtheel, False),
+        ("مهنة", badal.mihna, False),
+        ("معادن", badal.ma3adin, False),
+        ("مخاطر", badal.makhatir, False),
+        ("عدوى", badal.aadoa, False),
+    ]
+    if badal.calculate_mokaf2t_ada2:
+        items.append(("مكافأة أداء", badal.mokaf2at_2da2, False))
+    items.extend(
+        [
+            ("بدل قسيمة", badal.ajtima3ia_gasima, False),
+            ("بدل أطفال", badal.ajtima3ia_atfal, False),
+            ("بدل مؤهل", badal.moahil, False),
+            ("شخصية", badal.shakhsia, False),
+        ]
+    )
+    return _format_breakdown_items(items)
+
+
+def _build_modir3am_breakdown(badal_modir: BadalatModir3am):
+    items = [
+        ("الفئة الإبتدائية", badal_modir.abtdai, False),
+        ("غلاء معيشة", badal_modir.galaa_m3isha, False),
+        ("طبيعة عمل", badal_modir.tabi3at_3mal, False),
+        ("بدل مسؤولية", badal_modir.mas2olia, False),
+        ("بدل قسيمة", badal_modir.ajtima3ia_gasima, False),
+        ("بدل أطفال", badal_modir.ajtima3ia_atfal, False),
+        ("بدل مؤهل", badal_modir.moahil, False),
+    ]
+    return _format_breakdown_items(items)
+
+
+def _badalat_from_payroll_detail(detail: PayrollDetail) -> Badalat_3lawat:
+    return Badalat_3lawat(
+        detail.abtdai,
+        detail.galaa_m3isha,
+        shakhsia=detail.shakhsia,
+        aadoa=detail.aadoa,
+        calculate_mokaf2t_ada2=detail.calculate_mokaf2t_ada2,
+        mokaf2at_2da2=detail.mokaf2at_2da2,
+        gasima=detail.gasima,
+        atfal=detail.atfal,
+        moahil=detail.moahil,
+        ma3adin=detail.ma3adin,
+        month=detail.payroll_master.month,
+        year=detail.payroll_master.year,
+    )
+
+
+def _compute_live_salary_and_breakdown(
     employee: EmployeeBasic,
     hr_settings: HrSettings,
     drajat_map: dict,
 ):
     if employee.no3_2lertibat == EmployeeBasic.NO3_2LERTIBAT_TA3AGOD_MOSIMI:
         if employee.draja_wazifia <= 9:
-            return round(
+            val = round(
                 hr_settings.get_code_as_float(Settings.SETTINGS_TA3AGODMOSIMI_MOZAF), 2
             )
-        return round(
-            hr_settings.get_code_as_float(Settings.SETTINGS_TA3AGODMOSIMI_3AMIL), 2
-        )
+        else:
+            val = round(
+                hr_settings.get_code_as_float(Settings.SETTINGS_TA3AGODMOSIMI_3AMIL), 2
+            )
+        return val, _format_breakdown_items([("مرتب التعاقد الموسمي", val, False)])
 
     if employee.no3_2lertibat == EmployeeBasic.NO3_2LERTIBAT_MAJLIS_EL2DARA:
         position = EmployeeMajlisEl2dara.POSITION_3ODO
@@ -94,25 +163,28 @@ def _compute_live_total_salary(
                 atfal=atfal,
                 moahil=moahil,
             )
-            return round(badal_modir.ajmali_almoratab, 2)
+            return round(badal_modir.ajmali_almoratab, 2), _build_modir3am_breakdown(
+                badal_modir
+            )
 
         if position == EmployeeMajlisEl2dara.POSITION_R2IS_2LMAJLIS:
-            return round(
+            val = round(
                 hr_settings.get_code_as_float(
                     Settings.SETTINGS_MAJLIS_EL2DARA_R2IS_2LMAJLIS
                 ),
                 2,
             )
-        return round(
-            hr_settings.get_code_as_float(Settings.SETTINGS_MAJLIS_EL2DARA_3ODO), 2
-        )
+        else:
+            val = round(
+                hr_settings.get_code_as_float(Settings.SETTINGS_MAJLIS_EL2DARA_3ODO), 2
+            )
+        return val, _format_breakdown_items([("مكافأة مجلس الإدارة", val, False)])
 
     draj_obj = drajat_map.get((employee.draja_wazifia, employee.alawa_sanawia))
     if not draj_obj:
-        return None
+        return None, []
 
-    is_wi7da_mosa3ida = employee.no3_2lertibat == EmployeeBasic.NO3_2LERTIBAT_2L7ag
-    if is_wi7da_mosa3ida:
+    if employee.no3_2lertibat == EmployeeBasic.NO3_2LERTIBAT_2L7ag:
         badal = Badalat_3lawat(
             draj_obj.abtdai,
             draj_obj.galaa_m3isha,
@@ -120,7 +192,7 @@ def _compute_live_total_salary(
             ma3adin=draj_obj.ma3adin,
             calculate_mokaf2t_ada2=False,
         )
-        return round(badal.ajmali_almoratab, 2)
+        return round(badal.ajmali_almoratab, 2), _build_badalat_breakdown(badal)
 
     gasima = (
         hr_settings.get_code_as_float(Settings.SETTINGS_GASIMA)
@@ -151,11 +223,7 @@ def _compute_live_total_salary(
         moahil=moahil,
         ma3adin=draj_obj.ma3adin,
     )
-    return round(badal.ajmali_almoratab, 2)
-
-
-def _format_payroll_period(payroll_master) -> str:
-    return f"كشف {payroll_master.get_month_display()} {payroll_master.year}"
+    return round(badal.ajmali_almoratab, 2), _build_badalat_breakdown(badal)
 
 
 def build_employee_audit_rows(employees):
@@ -173,18 +241,23 @@ def build_employee_audit_rows(employees):
     ):
         latest_summaries.setdefault(summary.employee_id, summary)
 
+    details_by_emp_master = {}
     latest_details = {}
-    missing_ids = [eid for eid in emp_ids if eid not in latest_summaries]
-    if missing_ids:
-        for detail in (
-            PayrollDetail.objects.filter(employee_id__in=missing_ids)
-            .select_related("payroll_master")
-            .order_by("employee_id", "-payroll_master__year", "-payroll_master__month")
-        ):
-            latest_details.setdefault(detail.employee_id, detail)
+    for detail in (
+        PayrollDetail.objects.filter(employee_id__in=emp_ids)
+        .select_related("payroll_master")
+        .order_by("employee_id", "-payroll_master__year", "-payroll_master__month")
+    ):
+        details_by_emp_master[(detail.employee_id, detail.payroll_master_id)] = detail
+        latest_details.setdefault(detail.employee_id, detail)
+
+    missing_ids = [
+        eid
+        for eid in emp_ids
+        if eid not in latest_summaries and eid not in latest_details
+    ]
 
     latest_wi7da = {}
-    missing_ids = [eid for eid in missing_ids if eid not in latest_details]
     if missing_ids:
         for detail in (
             PayrollDetailWi7datMosa3ida.objects.filter(employee_id__in=missing_ids)
@@ -214,9 +287,15 @@ def build_employee_audit_rows(employees):
             latest_majlis.setdefault(detail.employee_id, detail)
 
     still_missing = [eid for eid in missing_ids if eid not in latest_majlis]
+    need_live = bool(still_missing) or any(
+        eid in latest_summaries
+        and (eid, latest_summaries[eid].payroll_master_id) not in details_by_emp_master
+        and eid not in latest_details
+        for eid in emp_ids
+    )
     hr_settings = None
     drajat_map = {}
-    if still_missing:
+    if need_live:
         hr_settings = HrSettings()
         drajat_map = {
             (d.draja_wazifia, d.alawa_sanawia): d
@@ -226,38 +305,45 @@ def build_employee_audit_rows(employees):
     rows = []
     for emp in employee_list:
         total_salary = None
-        salary_source = "غير متوفر"
+        salary_breakdown = []
 
         if emp.id in latest_summaries:
             summary = latest_summaries[emp.id]
             total_salary = round(summary.total_salary, 2)
-            salary_source = _format_payroll_period(summary.payroll_master)
+            matching_detail = details_by_emp_master.get(
+                (emp.id, summary.payroll_master_id)
+            ) or latest_details.get(emp.id)
+            if matching_detail:
+                badal = _badalat_from_payroll_detail(matching_detail)
+                salary_breakdown = _build_badalat_breakdown(badal)
+            elif hr_settings is not None:
+                _, salary_breakdown = _compute_live_salary_and_breakdown(
+                    emp, hr_settings, drajat_map
+                )
         elif emp.id in latest_details:
             detail = latest_details[emp.id]
+            badal = _badalat_from_payroll_detail(detail)
+            total_salary = round(badal.ajmali_almoratab, 2)
+            salary_breakdown = _build_badalat_breakdown(badal)
+        elif emp.id in latest_wi7da:
+            detail = latest_wi7da[emp.id]
             badal = Badalat_3lawat(
                 detail.abtdai,
                 detail.galaa_m3isha,
                 shakhsia=detail.shakhsia,
-                aadoa=detail.aadoa,
-                calculate_mokaf2t_ada2=detail.calculate_mokaf2t_ada2,
-                mokaf2at_2da2=detail.mokaf2at_2da2,
-                gasima=detail.gasima,
-                atfal=detail.atfal,
-                moahil=detail.moahil,
                 ma3adin=detail.ma3adin,
+                calculate_mokaf2t_ada2=False,
                 month=detail.payroll_master.month,
                 year=detail.payroll_master.year,
             )
-            total_salary = round(badal.ajmali_almoratab, 2)
-            salary_source = _format_payroll_period(detail.payroll_master)
-        elif emp.id in latest_wi7da:
-            detail = latest_wi7da[emp.id]
             total_salary = round(detail.payroll_2lsharika, 2)
-            salary_source = _format_payroll_period(detail.payroll_master)
+            salary_breakdown = _build_badalat_breakdown(badal)
         elif emp.id in latest_ta3agod:
             detail = latest_ta3agod[emp.id]
             total_salary = round(detail.payroll_ajmali, 2)
-            salary_source = _format_payroll_period(detail.payroll_master)
+            salary_breakdown = _format_breakdown_items(
+                [("مرتب التعاقد الموسمي", total_salary, False)]
+            )
         elif emp.id in latest_majlis:
             detail = latest_majlis[emp.id]
             if detail.payroll_asasi and detail.payroll_asasi > 0:
@@ -268,14 +354,16 @@ def build_employee_audit_rows(employees):
                     moahil=detail.moahil,
                 )
                 total_salary = round(badal_modir.ajmali_almoratab, 2)
+                salary_breakdown = _build_modir3am_breakdown(badal_modir)
             else:
                 total_salary = round(detail.payroll_mokaf2, 2)
-            salary_source = _format_payroll_period(detail.payroll_master)
+                salary_breakdown = _format_breakdown_items(
+                    [("مكافأة مجلس الإدارة", total_salary, False)]
+                )
         elif hr_settings is not None:
-            computed = _compute_live_total_salary(emp, hr_settings, drajat_map)
-            if computed is not None:
-                total_salary = computed
-                salary_source = "الهيكل الراتبي الحالي"
+            total_salary, salary_breakdown = _compute_live_salary_and_breakdown(
+                emp, hr_settings, drajat_map
+            )
 
         rows.append(
             {
@@ -286,8 +374,12 @@ def build_employee_audit_rows(employees):
                 "general_department": get_employee_department_display(emp),
                 "sub_department": get_employee_sub_department_display(emp),
                 "grade": emp.get_draja_wazifia_display(),
+                "alawa": emp.get_alawa_sanawia_display(),
                 "total_salary": total_salary,
-                "salary_source": salary_source,
+                "salary_breakdown": salary_breakdown,
+                "salary_breakdown_json": json.dumps(
+                    salary_breakdown, ensure_ascii=False
+                ),
             }
         )
 
@@ -408,6 +500,7 @@ class AuditPortalHomeView(LoginRequiredMixin, HrAuditPermissionMixin, View):
 
 
 class AuditEmployeeProfileView(LoginRequiredMixin, HrAuditPermissionMixin, View):
+
     template_name = "hr/audit_portal/employee_profile.html"
 
     def get(self, request, pk):
